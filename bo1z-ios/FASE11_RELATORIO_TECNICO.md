@@ -1,54 +1,46 @@
-# Relatório Técnico — Fase 11: Preparação de Release ARM64, IPA Sem Assinatura (Sideload) e Codemagic (`BO1 Zombies iOS`)
+# Relatório Técnico — Fase 11 & Correção de Crash UIKit Scene Lifecycle (`BO1 Zombies iOS`)
 
-**Projeto:** BO1 Zombies iOS (Adaptação Nativa ARM64 / Metal 3 — Alvo: iPhone 14 Pro / iOS 15.0+)  
-**Escopo:** Diretório `/bo1z-ios/` e integração não destrutiva em `/codemagic.yaml` (projeto Android original integralmente preservado e verificado via `compile_applet`)  
-**Status Real do Arquivo IPA:** **NÃO GERADO NESTE AMBIENTE (`NO_IPA_IN_LINUX`)** — Este container executa Linux `x86_64` sem `xcodebuild` ou SDK `iphoneos`. Os scripts e workflows do Codemagic (`mac_mini_m2`) estão preparados para gerar automaticamente um **IPA assinado** (`BO1ZombiesiOS.ipa`) **ou** um **IPA sem assinatura pronto para sideload** (`BO1ZombiesiOS-unsigned-sideload.ipa`) assim que executados no runner macOS da nuvem.
-
----
-
-## 1. Preparação para iPhone 14 Pro (Sem Modificar Sistemas Implementados)
-
-1. **Modos de Geração no `bo1z-ios/scripts/package_ipa.sh`:**
-   - **Modo A — IPA Release ARM64 Assinado (`BO1ZombiesiOS.ipa`):** Ativado automaticamente quando existem certificado Apple válido no Keychain (`security find-identity`) e Provisioning Profile em `~/Library/MobileDevice/Provisioning Profiles/`. Extrai `UUID`, `TeamIdentifier` e `CODE_SIGN_IDENTITY`, gera `ExportOptions.plist`, executa `xcodebuild archive` (`Release`, `generic/platform=iOS`, `ARCHS=arm64`) e exporta via `xcodebuild -exportArchive`.
-   - **Modo B — IPA Release ARM64 Sem Assinatura para Sideload (`BO1ZombiesiOS-unsigned-sideload.ipa`):** Ativado automaticamente como fallback (`ALLOW_UNSIGNED_FALLBACK=1`, ou forçado via `FORCE_UNSIGNED_IPA=1`) quando **não existe certificado disponível** no Codemagic:
-     - Compila `BO1ZombiesiOS.app` em `Release` para `-sdk iphoneos -arch arm64` com `CODE_SIGN_IDENTITY="" CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=NO`.
-     - Remove qualquer resquício `_CodeSignature/` ou `embedded.mobileprovision` para evitar conflito na re-assinatura posterior.
-     - Valida arquitetura `arm64` via `lipo -info` e `file`.
-     - Empacota `Payload/BO1ZombiesiOS.app` em `BO1ZombiesiOS-unsigned-sideload.ipa` com verificação `unzip -tq`, compatível com assinatura posterior em **Sideloadly**, **AltStore**, **SideStore** ou **Xcode** (Personal Team).
-2. **Pipeline Codemagic (`mac_mini_m2`) em `/codemagic.yaml` e `bo1z-ios/codemagic.yaml`:**
-   - Workflow principal **`bo1z-ios-arm64-release-ipa`** configurado para `instance_type: mac_mini_m2`, `xcode: latest`, `CONFIGURATION: "Release"` e `ALLOW_UNSIGNED_FALLBACK: "1"`.
-   - Workflow anterior **`bo1z-ios-arm64-build`** preservado integralmente na raiz (com backup lógico em `bo1z-ios/codemagic.root.backup.yaml`).
-   - Etapa 4 tenta importar credenciais manuais (`CM_CERTIFICATE`, `CM_CERTIFICATE_PASSWORD`, `CM_PROVISIONING_PROFILE`) ou App Store Connect (`APP_STORE_CONNECT_*`); quando ausentes, registra `[AVISO]` e segue para a Etapa 5 gerar `BO1ZombiesiOS-unsigned-sideload.ipa`.
-   - Etapa 6 coleta qualquer `.ipa` gerado (`cp bo1z-ios/*.ipa "$CM_BUILD_DIR/output/"`) junto com `libbo1z_engine.a` e `include/` nos artefatos (`output/*.ipa`, `bo1z-ios/*.ipa`, `output/*.a`).
-3. **Sistemas Internos Preservados:**
-   - Nenhum subsistema da engine (`src/*.cpp`, `include/*.h`), HUD Metal/`AVAudioEngine` (`ios_app/*`) ou código do projeto Android foi alterado nesta etapa.
+**Projeto:** BO1 Zombies iOS (Adaptação Nativa ARM64 / Metal 3 — Alvo: iPhone 14 Pro / iOS 15.0 .. 27.3 Beta)  
+**Escopo:** `/bo1z-ios/` e `/codemagic.yaml` (projeto Android original integralmente preservado e verificado via `compile_applet`)  
+**Status Real da Geração de IPA neste Host:** **NÃO GERADO NESTE AMBIENTE (`Linux/x86_64`)** — `package_ipa.sh` encerrou com `PACKAGE_IPA_EXIT=1` por ausência de `xcodebuild`/SDK Apple neste container; a compilação Release ARM64 via `xcodebuild`, geração do `.ipa` (assinado ou `BO1ZombiesiOS-unsigned-sideload.ipa`) e teste físico no iPhone 14 Pro dependem da execução do workflow `bo1z-ios-arm64-release-ipa` no runner `mac_mini_m2` do Codemagic.
 
 ---
 
-## 2. Verificações Reais Executadas Neste Ambiente
+## 1. Causa Raiz Real do Crash na Inicialização (`SIGTRAP` / `EXC_BREAKPOINT`)
 
-| Verificação | Resultado Real Observado |
+- **Assinatura do Crash:** `___UIApplicationEvaluateRuntimeIssueForNoSceneLifecycleAdoption_block_invoke` na Thread 0 durante a criação da Scene pelo UIKit (`iPhone15,2` / iOS 27.3 Beta, Bundle ID re-assinado `org.bo1port.zombies.ios.L76LBW53NG`).
+- **O que estava errado no projeto:**
+  1. **`bo1z-ios/ios_app/Info.plist`:** Ausência total da chave **`UIApplicationSceneManifest`** (`UIApplicationSupportsMultipleScenes` e `UISceneConfigurations` -> `UIWindowSceneSessionRoleApplication` -> `UISceneDelegateClassName`).
+  2. **`bo1z-ios/ios_app/AppDelegate.h` e `AppDelegate.mm`:** Implementação exclusiva do ciclo legado pré-iOS 13 (`UIWindow` criada com `[[UIWindow alloc] initWithFrame:[[UIScreen mainScreen] bounds]]` em `application:didFinishLaunchingWithOptions:` e eventos `applicationWillResignActive:` / `applicationDidEnterBackground:` / `applicationWillEnterForeground:` / `applicationDidBecomeActive:`), sem `UISceneDelegate` e sem `application:configurationForConnectingSceneSession:options:`.
+  3. **Impacto no iOS 27.3 Beta:** O UIKit avalia a adoção do ciclo de vida `UIScene` após `didFinishLaunchingWithOptions:` (`_UIApplicationEvaluateRuntimeIssueForNoSceneLifecycleAdoption`) e dispara `EXC_BREAKPOINT` (`SIGTRAP`) encerrando o aplicativo imediatamente quando `UIApplicationSceneManifest` / `UIWindowSceneDelegate` não estão presentes.
+
+---
+
+## 2. Correções Implementadas (Preservando Motor, Metal, Áudio e Gameplay)
+
+| Arquivo | Alteração Realizada |
 | :--- | :--- |
-| Sintaxe `bash -n bo1z-ios/scripts/package_ipa.sh` | **Aprovado (`exit 0`)**. |
-| Checagem estrutural YAML + caminhos (`/codemagic.yaml` e `bo1z-ios/codemagic.yaml`) | **Aprovado (`YAML_SIDELOAD_OK`)** — `ALLOW_UNSIGNED_FALLBACK: "1"`, `cp bo1z-ios/*.ipa`, `instance_type: mac_mini_m2`, zero tabs. *(Obs.: `PyYAML`/`ruby` ausentes no container.)* |
-| Compilação ARM64 C++ (`./bo1z-ios/scripts/build_arm64_ios.sh`) | **Aprovado (`exit 0`)**: `libbo1z_engine.a` e `test_macho_abi.o` (`Mach-O 64-bit arm64 object`). |
-| Execução de `./bo1z-ios/scripts/package_ipa.sh` no host Linux | **Bloqueado (`PACKAGE_IPA_EXIT=1`)**: `[ERRO] xcodebuild nao disponivel neste host (Linux/x86_64).` |
-| Existência de arquivo `.ipa` em disco neste container | **Não existe (`NO_IPA_IN_LINUX`)** — nenhum `.ipa` foi declarado como gerado. |
-| Preservação Android (`compile_applet`) | **Aprovado (`Build succeeded`)**. |
+| `bo1z-ios/ios_app/SceneDelegate.h` e `SceneDelegate.mm` *(Novos)* | Implementado `SceneDelegate <UIWindowSceneDelegate>` com criação única de `UIWindow` via `[[UIWindow alloc] initWithWindowScene:windowScene]`, instância compartilhada única `s_sharedRootViewController` (`BO1ViewController`), `[self.window makeKeyAndVisible]` e delegação de `sceneWillResignActive:`, `sceneDidEnterBackground:`, `sceneWillEnterForeground:`, `sceneDidBecomeActive:` e `sceneDidDisconnect:` para `pauseRenderingAndAudioForBackground` / `resumeRenderingAndAudioFromBackground`. |
+| `bo1z-ios/ios_app/AppDelegate.h` e `AppDelegate.mm` | Removida propriedade `UIWindow *window` e criação legada via `UIScreen.mainScreen.bounds`; implementado `application:configurationForConnectingSceneSession:options:` retornando `UISceneConfiguration` (`Default Configuration`, `[SceneDelegate class]`) e removidos os callbacks duplicados de foreground/background para evitar conflito com o `SceneDelegate`. |
+| `bo1z-ios/ios_app/Info.plist` | Adicionada chave `UIApplicationSceneManifest` (`UIApplicationSupportsMultipleScenes = false`, `UIWindowSceneSessionRoleApplication` -> `UISceneConfigurationName = Default Configuration`, `UISceneDelegateClassName = SceneDelegate`), preservando `MinimumOSVersion = 15.0` e demais permissões/capacidades. |
+| `bo1z-ios/ios_app/BO1ViewController.mm` | Adicionada guarda de inicialização única (`BO1_Engine_GetStatus()`, `MetalRenderer_GetStats()`) em `viewDidLoad` com viewport fallback (`2556x1179`) antes do primeiro layout, além de `viewDidLayoutSubviews` para alinhar `metalView.frame` e `damageOverlay.frame` após conexão da `UIWindowScene`. |
+| `bo1z-ios/src/xcode_gen.cpp` & `BO1ZombiesiOS.xcodeproj/project.pbxproj` | Adicionado `SceneDelegate.mm` (`F10023` / `B10023`) aos alvos Xcode (**23 fontes**, **8 frameworks**). |
+| `bo1z-ios/scripts/package_ipa.sh` | Adicionada verificação pós-build de `UIApplicationSceneManifest` no `Info.plist` empacotado e dos símbolos `SceneDelegate`/`AppDelegate`/`BO1ViewController` no binário Mach-O ARM64, mantendo modo assinado (`BO1ZombiesiOS.ipa`) e fallback sem assinatura para sideload (`BO1ZombiesiOS-unsigned-sideload.ipa`). |
 
 ---
 
-## 3. Como Emitir e Assinar no iPhone 14 Pro via Sideload (Após Rodar no Codemagic)
+## 3. Verificações Reais Executadas Neste Container (`Linux x86_64` + `QEMU AArch64`)
 
-1. Enviar o repositório atualizado ao GitHub e disparar o workflow **`bo1z-ios-arm64-release-ipa`** no Codemagic (`mac_mini_m2`).
-2. Na ausência de certificado Apple configurado no Codemagic, baixar o artefato **`BO1ZombiesiOS-unsigned-sideload.ipa`** gerado na aba *Artifacts* do Codemagic (ou **`BO1ZombiesiOS.ipa`** se os segredos de assinatura estiverem cadastrados).
-3. Para instalar o IPA sem assinatura no iPhone 14 Pro via sideload:
-   - **Via Sideloadly / AltStore / SideStore:** Selecionar `BO1ZombiesiOS-unsigned-sideload.ipa`, informar seu Apple ID (conta gratuita ou developer) para assinatura local do perfil com prazo de 7 dias (ou 1 ano em conta paga) e instalar diretamente no iPhone 14 Pro via cabo USB ou Wi-Fi.
-   - Em *Ajustes > Geral > Gestão de VPN e Dispositivos*, confiar no certificado Apple ID utilizado antes de abrir o aplicativo.
+1. **Validação `Info.plist` (`plistlib`):** `INFO_PLIST_SCENE_MANIFEST_OK` (`UIApplicationSupportsMultipleScenes=False`, `UISceneConfigurationName='Default Configuration'`, `UISceneDelegateClassName='SceneDelegate'`, `MinimumOSVersion='15.0'`).
+2. **CMake Release + `test_ios_stability_audit` + `phase9_playable_demo` + `bo1_device_validation_harness`:** todos executados e aprovados (`exit 0`); `BO1ZombiesiOS.xcodeproj/project.pbxproj` regenerado contendo `SceneDelegate.mm`.
+3. **Compilação ARM64 (`./bo1z-ios/scripts/build_arm64_ios.sh`):** `exit 0` (`libbo1z_engine.a` em AArch64 e `test_macho_abi.o` em `Mach-O 64-bit arm64 object`).
+4. **Testes e Runtimes AArch64 sob QEMU (`./bo1z-ios/scripts/run_arm64_tests.sh`):** todos os **13 testes** + **3 runtimes integrados** aprovados (`exit 0`).
+5. **Empacotamento IPA neste container (`./bo1z-ios/scripts/package_ipa.sh`):** `PACKAGE_IPA_EXIT=1` (`[ERRO] xcodebuild nao disponivel neste host (Linux/x86_64).`).
+6. **Preservação do Projeto Android (`compile_applet`):** compilação Android aprovada sem alterações fora do escopo iOS/Codemagic.
 
 ---
 
-## 4. Limitações Registradas
+## 4. Limitações e Próximos Passos Reais para Emissão do IPA e Teste no iPhone 14 Pro
 
-- Este ambiente Google AI Studio roda em **Linux `x86_64`**: não dispõe de `xcodebuild`, compilador Objective-C++ da Apple, compilador de shaders Metal (`metallib`) nem runner `mac_mini_m2`, impossibilitando a geração local do `.ipa` ou verificação direta em hardware `iPhone 14 Pro`.
-- Nenhuma credencial Apple, senha ou arquivo proprietário da Activision foi incorporado ao projeto.
+- **Por que não há `.ipa` nem confirmação física ainda:** este ambiente Linux não possui `xcodebuild`, compilador Objective-C++ da Apple, SDK `iphoneos` nem runner `mac_mini_m2` conectado. Portanto, **não** declaramos que o IPA foi gerado nem que a abertura no iPhone 14 Pro (iOS 27.3 Beta) foi testada ainda.
+- **Execução no Codemagic (`mac_mini_m2`):** ao enviar o commit ao GitHub e disparar o workflow **`bo1z-ios-arm64-release-ipa`** (presente em `/codemagic.yaml` e `bo1z-ios/codemagic.yaml`), o runner `mac_mini_m2` compilará os 23 arquivos (incluindo `SceneDelegate.mm`, `AppDelegate.mm`, `BO1ViewController.mm` e shaders Metal) para `arm64` Release e publicará o artefato **`BO1ZombiesiOS.ipa`** (se assinado) ou **`BO1ZombiesiOS-unsigned-sideload.ipa`** (sem assinatura, compatível com Sideloadly / AltStore / SideStore) em `output/` e `bo1z-ios/`.

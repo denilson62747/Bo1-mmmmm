@@ -82,7 +82,8 @@ int XcodeGen_GenerateProject(void) {
         { "F10019", "B10019", "bo1_audio_vfx.cpp",         "src/bo1_audio_vfx.cpp",         "sourcecode.cpp.cpp" },
         { "F10020", "B10020", "main.mm",                   "ios_app/main.mm",               "sourcecode.cpp.objcpp" },
         { "F10021", "B10021", "AppDelegate.mm",            "ios_app/AppDelegate.mm",        "sourcecode.cpp.objcpp" },
-        { "F10022", "B10022", "BO1ViewController.mm",      "ios_app/BO1ViewController.mm",  "sourcecode.cpp.objcpp" }
+        { "F10022", "B10022", "BO1ViewController.mm",      "ios_app/BO1ViewController.mm",  "sourcecode.cpp.objcpp" },
+        { "F10023", "B10023", "SceneDelegate.mm",          "ios_app/SceneDelegate.mm",      "sourcecode.cpp.objcpp" }
     };
     const int num_sources = (int)(sizeof(sources) / sizeof(sources[0]));
 

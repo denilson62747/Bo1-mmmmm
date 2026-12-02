@@ -172,6 +172,8 @@ else
 
     lipo -info "$PAYLOAD_DIR/BO1ZombiesiOS.app/BO1ZombiesiOS"
     file "$PAYLOAD_DIR/BO1ZombiesiOS.app/BO1ZombiesiOS"
+    plutil -extract UIApplicationSceneManifest.UISceneConfigurations.UIWindowSceneSessionRoleApplication.0.UISceneDelegateClassName raw -o - "$PAYLOAD_DIR/BO1ZombiesiOS.app/Info.plist"
+    nm -gU "$PAYLOAD_DIR/BO1ZombiesiOS.app/BO1ZombiesiOS" | grep -E "SceneDelegate|AppDelegate|BO1ViewController" || true
 
     FINAL_IPA="$PROJECT_ROOT/BO1ZombiesiOS-unsigned-sideload.ipa"
     (cd "$OUT_DIR" && zip -qry "$FINAL_IPA" Payload)

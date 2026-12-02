@@ -66,34 +66,47 @@
     [self setupSpatialAudioEngine];
     [self buildOverlayHUD];
 
-    // Inicializar Motor BO1 (Arena de 128 MB) e Renderizador Metal
-    BO1_Engine_Init(128);
+    // Inicializar Motor BO1 (Arena de 128 MB) e Renderizador Metal uma unica vez
+    BO1EngineStatus engStat = BO1_Engine_GetStatus();
+    if (engStat.state == BO1_STATE_UNINITIALIZED || engStat.state == BO1_STATE_SHUTDOWN) {
+        BO1_Engine_Init(128);
+    }
+
     CGSize drawable = self.metalView.drawableSize;
-    MetalRenderer_Init((int)drawable.width, (int)drawable.height);
+    int initW = drawable.width > 1.0 ? (int)drawable.width : 2556;
+    int initH = drawable.height > 1.0 ? (int)drawable.height : 1179;
+    if (!MetalRenderer_GetStats().initialized) {
+        MetalRenderer_Init(initW, initH);
+    } else {
+        MetalRenderer_SetViewport(initW, initH);
+    }
 
     // Configurar diretório Documents/zone/ para importação legal de FastFiles pelo iOS Files
     NSArray *docsPaths = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES);
     NSString *docsDir = [docsPaths firstObject];
     Import_SetDocumentsDirectory([docsDir UTF8String]);
 
-    BO1ImportedFileInfo foundZones[MAX_IMPORTED_ZONES];
-    uint32_t zoneCount = Import_ScanZoneDirectory(foundZones, MAX_IMPORTED_ZONES);
-    int loadedFromUserFile = 0;
+    engStat = BO1_Engine_GetStatus();
+    if (engStat.state != BO1_STATE_IN_GAME) {
+        BO1ImportedFileInfo foundZones[MAX_IMPORTED_ZONES];
+        uint32_t zoneCount = Import_ScanZoneDirectory(foundZones, MAX_IMPORTED_ZONES);
+        int loadedFromUserFile = 0;
 
-    for (uint32_t i = 0; i < zoneCount; i++) {
-        if (foundZones[i].valid_header) {
-            if (BO1_Engine_LoadZoneFromFile(foundZones[i].filename, foundZones[i].filepath)) {
-                loadedFromUserFile = 1;
-                self.importStatusLabel.text = [NSString stringWithFormat:@"Zone: %s (%u assets)",
-                                               foundZones[i].filename, foundZones[i].asset_count];
-                break;
+        for (uint32_t i = 0; i < zoneCount; i++) {
+            if (foundZones[i].valid_header) {
+                if (BO1_Engine_LoadZoneFromFile(foundZones[i].filename, foundZones[i].filepath)) {
+                    loadedFromUserFile = 1;
+                    self.importStatusLabel.text = [NSString stringWithFormat:@"Zone: %s (%u assets)",
+                                                   foundZones[i].filename, foundZones[i].asset_count];
+                    break;
+                }
             }
         }
-    }
 
-    if (!loadedFromUserFile) {
-        BO1_Engine_StartIndependentSession("bunker51_independent");
-        self.importStatusLabel.text = @"Sessao Independente (Importar .ff via Arquivos)";
+        if (!loadedFromUserFile) {
+            BO1_Engine_StartIndependentSession("bunker51_independent");
+            self.importStatusLabel.text = @"Sessao Independente (Importar .ff via Arquivos)";
+        }
     }
 
     // Registrar observadores de audio, memoria e estado termico do iOS (Fase 10)
@@ -122,6 +135,16 @@
     [self updateThermalTelemetry];
     [self syncRegisteredMetalTextures];
     self.lastFrameTime = CACurrentMediaTime();
+}
+
+- (void)viewDidLayoutSubviews {
+    [super viewDidLayoutSubviews];
+    if (self.metalView) {
+        self.metalView.frame = self.view.bounds;
+    }
+    if (self.damageOverlay) {
+        self.damageOverlay.frame = self.view.bounds;
+    }
 }
 
 - (void)setupSpatialAudioEngine {

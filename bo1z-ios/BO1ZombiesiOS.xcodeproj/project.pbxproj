@@ -29,6 +29,7 @@
 		B10020 /* main.mm in Sources */ = {isa = PBXBuildFile; fileRef = F10020 /* main.mm */; };
 		B10021 /* AppDelegate.mm in Sources */ = {isa = PBXBuildFile; fileRef = F10021 /* AppDelegate.mm */; };
 		B10022 /* BO1ViewController.mm in Sources */ = {isa = PBXBuildFile; fileRef = F10022 /* BO1ViewController.mm */; };
+		B10023 /* SceneDelegate.mm in Sources */ = {isa = PBXBuildFile; fileRef = F10023 /* SceneDelegate.mm */; };
 		BFW001 /* UIKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = FW0001 /* UIKit.framework */; };
 		BFW002 /* Metal.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = FW0002 /* Metal.framework */; };
 		BFW003 /* MetalKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = FW0003 /* MetalKit.framework */; };
@@ -64,6 +65,7 @@
 		F10020 /* main.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; name = main.mm; path = ios_app/main.mm; sourceTree = "<group>"; };
 		F10021 /* AppDelegate.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; name = AppDelegate.mm; path = ios_app/AppDelegate.mm; sourceTree = "<group>"; };
 		F10022 /* BO1ViewController.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; name = BO1ViewController.mm; path = ios_app/BO1ViewController.mm; sourceTree = "<group>"; };
+		F10023 /* SceneDelegate.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; name = SceneDelegate.mm; path = ios_app/SceneDelegate.mm; sourceTree = "<group>"; };
 		FW0001 /* UIKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = UIKit.framework; path = System/Library/Frameworks/UIKit.framework; sourceTree = SDKROOT; };
 		FW0002 /* Metal.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Metal.framework; path = System/Library/Frameworks/Metal.framework; sourceTree = SDKROOT; };
 		FW0003 /* MetalKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = MetalKit.framework; path = System/Library/Frameworks/MetalKit.framework; sourceTree = SDKROOT; };
@@ -128,6 +130,7 @@
 				F10020 /* main.mm */,
 				F10021 /* AppDelegate.mm */,
 				F10022 /* BO1ViewController.mm */,
+				F10023 /* SceneDelegate.mm */,
 			);
 			name = Sources;
 			sourceTree = "<group>";
@@ -219,6 +222,7 @@
 				B10020 /* main.mm in Sources */,
 				B10021 /* AppDelegate.mm in Sources */,
 				B10022 /* BO1ViewController.mm in Sources */,
+				B10023 /* SceneDelegate.mm in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
